@@ -140,7 +140,7 @@ class PlatformIntegrationTest : PostgisIntegrationTest() {
         assertTrue(admin.tree("GET", "/api/v1/fleet/$id/history?hours=1").size() > 0)
         assertEquals("ONLINE", admin.tree("GET", "/api/v1/fleet/$id")["status"].asText())
         assertTrue(admin.tree("GET", "/api/v1/deck/stats")["totalEventsLogged"].asLong() >= 12)
-        assertTrue(admin.tree("GET", "/api/v1/audit?instanceId=$id&q=INSTANCE").any { it["action"].asText() == "INSTANCE_CREATE" })
+        assertTrue(admin.tree("GET", "/api/v1/audit?instanceId=$id&q=$id").any { it["action"].asText() == "INSTANCE_CREATE" })
         assertEquals(0, admin.tree("POST", "/api/v1/settings/baselines/train",
             mapOf("instanceId" to id, "from" to "2026-01-01T00:00:00Z", "until" to "2026-01-20T00:00:00Z", "reviewedAsLegitimate" to true))["models"].asInt())
 
