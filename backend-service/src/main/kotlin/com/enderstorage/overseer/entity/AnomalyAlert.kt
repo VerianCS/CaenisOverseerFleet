@@ -16,6 +16,12 @@ enum class Severity {
     CRITICAL
 }
 
+enum class ReviewStatus {
+    OPEN,
+    CONFIRMED,
+    FALSE_POSITIVE
+}
+
 @Entity
 @Table(
     name = "anomaly_alerts",
@@ -56,5 +62,17 @@ class AnomalyAlert(
     var z: Int = 0,
 
     @Column(nullable = false)
-    var createdAt: Instant = Instant.now()
+    var createdAt: Instant = Instant.now(),
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    var reviewStatus: ReviewStatus = ReviewStatus.OPEN,
+
+    @Column(length = 64)
+    var reviewedBy: String? = null,
+
+    var reviewedAt: Instant? = null,
+
+    @Column(length = 500)
+    var reviewNote: String? = null
 )

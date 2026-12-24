@@ -153,4 +153,38 @@ class PlatformIntegrationTest : PostgisIntegrationTest() {
         assertTrue(seen.size() > 0 && seen.all { it["playerName"].asText() != "Steve_01" })
         assertNotEquals(player.toString(), viewer.tree("GET", "/api/v1/deck/map?$box")[0]["playerId"].asText())
     }
+
+    @Test
+    fun `alert verdicts are role-gated, filterable, audited and hidden from analysts`() {
+        val admin = admin()
+        val id = "srv-it-review"
+        val agent = register(admin, id)
+        agent.ok("mining", listOf(dig(id, 1, exposed = true, delta = 40)))
+        fun feed(console: Console, status: String) = console.tree("GET", "/api/v1/deck/alerts?instanceId=$id&status=$status")
+        val alert = feed(admin, "OPEN").single()["id"].asLong()
+        val path = "/api/v1/deck/alerts/$alert/review"
+        val note = "Steve_01 admitted it"
+
+        admin.send("POST", "/api/v1/users", mapOf("username" to "it_reviewer", "password" to "analyst-password-9012", "role" to "ANALYST"))
+        val viewer = Console().login("it_reviewer", "analyst-password-9012")
+        assertEquals(403, viewer.send("PUT", path, mapOf("status" to "CONFIRMED")).statusCode())
+        assertEquals(400, admin.send("PUT", path, mapOf("status" to "MAYBE")).statusCode())
+        assertEquals(400, admin.send("GET", "/api/v1/deck/alerts?status=MAYBE").statusCode())
+        assertEquals(400, admin.send("PUT", path, mapOf("status" to "CONFIRMED", "note" to "x".repeat(501))).statusCode())
+        assertEquals(404, admin.send("PUT", "/api/v1/deck/alerts/999999999/review", mapOf("status" to "CONFIRMED")).statusCode())
+
+        assertEquals(200, admin.send("PUT", path, mapOf("status" to "CONFIRMED", "note" to note)).statusCode())
+        assertEquals(0, feed(admin, "OPEN").size())
+        val reviewed = feed(admin, "CONFIRMED").single()
+        assertEquals("admin", reviewed["reviewedBy"].asText())
+        assertEquals(note, reviewed["reviewNote"].asText())
+        assertTrue(feed(viewer, "CONFIRMED").single().let { it["reviewNote"].isNull && it["reviewedBy"].isNull })
+        val totals = admin.tree("GET", "/api/v1/deck/stats")["reviews"].single { it["alertType"].asText() == "FAST_MINING_TEMPORAL_BREACH" }
+        assertEquals(1, totals["confirmed"].asInt())
+        assertEquals(0, totals["falsePositives"].asInt())
+        assertTrue(admin.tree("GET", "/api/v1/audit?instanceId=$id&q=CONFIRMED").any { it["action"].asText() == "ALERT_REVIEW" })
+
+        assertEquals(200, admin.send("PUT", path, mapOf("status" to "OPEN")).statusCode())
+        assertTrue(feed(admin, "OPEN").single()["reviewedBy"].isNull)
+    }
 }

@@ -11,8 +11,9 @@ import org.springframework.web.server.ResponseStatusException
 class ApiErrors {
     @ExceptionHandler(org.springframework.security.access.AccessDeniedException::class)
     fun denied() = ResponseEntity.status(403).body(mapOf("message" to "Your role cannot perform this action"))
-    @ExceptionHandler(com.fasterxml.jackson.core.JsonProcessingException::class, org.springframework.http.converter.HttpMessageNotReadableException::class)
-    fun malformed() = ResponseEntity.badRequest().body(mapOf("message" to "Malformed request body"))
+    @ExceptionHandler(com.fasterxml.jackson.core.JsonProcessingException::class, org.springframework.http.converter.HttpMessageNotReadableException::class,
+        org.springframework.beans.TypeMismatchException::class)
+    fun malformed() = ResponseEntity.badRequest().body(mapOf("message" to "Malformed request"))
     @ExceptionHandler(IllegalArgumentException::class)
     fun invalid(error: IllegalArgumentException) = ResponseEntity.badRequest().body(mapOf("message" to (error.message ?: "Invalid input")))
     @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException::class)

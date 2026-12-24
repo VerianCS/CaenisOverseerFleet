@@ -52,8 +52,9 @@ All endpoints below are under `/api/v1`.
 | /commands/{uuid} | GET | Requesting user's persisted command progress/result |
 | /deck/scopes | GET | Instance and world names without rosters |
 | /deck/map | GET | Required instance/world, bounding box, time window, limit ≤2,000, optional cellSize |
-| /deck/alerts | GET | Optional instance and search, limit ≤200 |
-| /deck/stats | GET | Retained events, alerts, last-minute ingestion rate, completed interventions |
+| /deck/alerts | GET | Optional instance, review status and search, limit ≤200 |
+| /deck/alerts/{id}/review | PUT | SuperAdmin/Moderator verdict: OPEN, CONFIRMED or FALSE_POSITIVE, optional note ≤500 characters; audited |
+| /deck/stats | GET | Retained events, alerts, last-minute ingestion rate, completed interventions, review totals per detector |
 | /audit | GET | Descending ID cursor (before), optional instanceId and q |
 | /users | GET, POST | SuperAdmin account list/create |
 | /users/{uuid} | PUT | Role, enabled, optional replacement password; revokes sessions |

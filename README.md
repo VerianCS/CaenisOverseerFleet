@@ -131,6 +131,7 @@ flowchart TB
 ### Tactical observation
 - **Tactical map**: a hand-written `<canvas>` renderer for Minecraft X/Z space with pan and zoom. Distinguishes exposed breaks, occluded breaks and rare ores. The server clusters wide views using PostGIS.
 - **Alert feed**: searchable by type, diagnostics, coordinates and (except for Analysts) player.
+- **Alert review**: SuperAdmins and Moderators mark each alert confirmed or false positive, with an optional note. Verdicts are audited, and the confirmed share per detector is shown in the stats header.
 - **Stats header**: retained events, alerts, critical alerts, ingestion rate and automated interventions.
 - **Pseudonymised analyst view**: for the Analyst role, player UUIDs and names are replaced by stable HMAC-derived aliases.
 
@@ -371,7 +372,7 @@ All browser endpoints live under `/api/v1`. Agent endpoints live under `/api/v1/
 | Auth | `GET /auth/csrf`, `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` |
 | Fleet | `GET/POST /fleet`, `GET /fleet/{id}`, `GET /fleet/{id}/history`, `PUT /fleet/{id}/connections`, `PUT /fleet/{id}/settings`, `POST /fleet/{id}/rotate-key`, `POST /fleet/{id}/lifecycle` |
 | Commands | `POST /commands`, `GET /commands/{uuid}` |
-| Observation deck | `GET /deck/scopes`, `GET /deck/map`, `GET /deck/alerts`, `GET /deck/stats` |
+| Observation deck | `GET /deck/scopes`, `GET /deck/map`, `GET /deck/alerts`, `PUT /deck/alerts/{id}/review`, `GET /deck/stats` |
 | Audit | `GET /audit` |
 | Users | `GET/POST /users`, `PUT /users/{uuid}` |
 | Baselines | `GET /settings/baselines`, `POST /settings/baselines/train` |

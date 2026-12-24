@@ -19,6 +19,7 @@ export interface AuditEvent { id: number; correlationId: string; actor: string; 
 export interface Scope { id: string; name: string; worlds: string[] }
 export type AlertType = 'FAST_MINING_TEMPORAL_BREACH' | 'TOPOLOGICAL_OCCLUSION_XRAY'
 export type Severity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL'
+export type ReviewStatus = 'OPEN' | 'CONFIRMED' | 'FALSE_POSITIVE'
 export interface MapMarker {
   id: number; playerName: string; playerId?: string; blockType: string; x: number; y: number; z: number
   isExposed: boolean; timestamp: string; count?: number
@@ -26,8 +27,10 @@ export interface MapMarker {
 export interface ThreatAlert {
   id: number; instanceId?: string; playerId: string; playerName: string; alertType: AlertType; severity: Severity
   diagnosticData: string; world: string; x: number; y: number; z: number; createdAt: string
+  reviewStatus: ReviewStatus; reviewedBy: string | null; reviewedAt: string | null; reviewNote: string | null
 }
 export interface OverviewStats {
   totalEventsLogged: number; activeThreatsCount: number; criticalThreatsCount: number
   eventsPerSecond?: number; automatedInterventions?: number
+  reviews?: { alertType: AlertType; confirmed: number; falsePositives: number }[]
 }
