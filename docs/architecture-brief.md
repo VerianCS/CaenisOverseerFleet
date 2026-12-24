@@ -1,4 +1,4 @@
-> **Historical document.** The Apache NiFi conduit described here has been removed; agents send signed telemetry directly to the core. See the README and `docs/CONTRACTS.md` for the current design.
+> **Historical document.** See the README and `docs/CONTRACTS.md` for the current design.
 
 Caenis Overseer & Caenis Fleet Console
 
@@ -74,13 +74,13 @@ Next.js).
                                   │   Management API       │
                                   │   (Spring Boot 3.x)    │
                                   └──┬────────┬──────────┬─┘
-                 ┌───────────────────┘        │          └──────────────────┐
+                 ┌───────────────────┘        ▲          └──────────────────┐
                  │                            │                             │
-                 ▼                            ▼                             ▼
-       ┌──────────────────┐         ┌──────────────────┐          ┌───────────────────┐
-       │   PostgreSQL +   │         │   Apache NiFi    │          │  RCON Dispatcher  │
-       │     PostGIS      │         │ (Routing/Buffer) │          │  & Health Poller  │
-       └──────────────────┘         └─────────▲────────┘          └─────────┬─────────┘
+                 ▼                            │                             ▼
+       ┌──────────────────┐                   │                   ┌───────────────────┐
+       │   PostgreSQL +   │                   │                   │  RCON Dispatcher  │
+       │     PostGIS      │                   │                   │  & Health Poller  │
+       └──────────────────┘                   │                   └─────────┬─────────┘
                                               │ HTTP Telemetry Batch        │ TCP / RCON
                      ┌────────────────────────┴────────────────────────┐    │ (Bi-directional)
                      │                                                 │    │
@@ -96,7 +96,6 @@ Layer Responsibilities
 | Subsystem                       | Primary Responsibilities                                                                                                      | Structural Invariants ("What it does *not* do")                                                             |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | **`caenis-overseer` (PaperMC)** | Non-blocking block-break capture, 6-face occlusion sampling, server health telemetry dispatch, RCON command receiver          | Never runs heuristic math; never blocks the tick thread; never performs synchronous database or network I/O |
-| **Apache NiFi**                 | High-throughput telemetry ingestion, SQL-based payload routing (`QueryRecord`), batching, backpressure management             | Contains zero business logic and zero detection algorithms                                                  |
 | **Spring Boot Core**            | Deterministic detection engines, spatial PostGIS persistence, fleet registry, RCON connection pooling, WebSocket broadcasting | Never alters game state directly without explicit administrative or automated command trigger               |
 | **`caenis-website` (Next.js)**  | Public showcase landing page, authenticated fleet console, interactive canvas map, multi-server status monitors, web terminal | Never computes heuristics; acts purely as an authenticated presentation and command-dispatch interface      |
 
@@ -202,7 +201,7 @@ The game-server plugin is engineered for near-zero tick-loop footprint:
                              [Async Telemetry Worker]
                                   │ Batches events
                                   ▼
-                             [HTTP Dispatch to NiFi / Backend]
+                             [HTTP Dispatch to Backend]
 
   - Ring-Buffered Queue: Uses an in-memory queue to absorb event spikes (e.g.,
     explosions or multi-block breaks) without allocating excess heap memory or
@@ -317,8 +316,6 @@ being built.
 | **`caenis-overseer` Plugin** | Block-Break Telemetry       | **DONE**        | Event capture, non-blocking queue, 6-face occlusion bitmask check.       |
 |                              | Health & Metric Exporter    | **IN PROGRESS** | TPS & MSPT gathering functional; entity/chunk counts in progress.        |
 |                              | Dynamic Token Handshake     | **PLANNED**     | Plugin currently relies on network-level IP isolation.                   |
-| **Conduit (Apache NiFi)**    | Stream Routing & Batches    | **DONE**        | Visual routing via `RouteOnAttribute`, Calcite SQL query batching.       |
-|                              | Dynamic Backpressure Policy | **IN PROGRESS** | Buffering functions; graceful disk spooling under backpressure pending.  |
 | **Analytical Core**          | Kinetic Heuristic           | **DONE**        | Theoretical time lower-bound algorithm active.                           |
 |                              | Occlusion Heuristic         | **DONE**        | Ratio calculation over sliding time window operational.                  |
 |                              | PostGIS Persistence         | **DONE**        | Spatial schema and index queries active.                                 |
@@ -334,17 +331,7 @@ being built.
 
 7. Key Architectural Decisions & Their Trade-offs
 
-1. Dedicated NiFi Routing Layer vs. Direct Spring Boot Ingestion
-
-  - Choice: Routing game telemetry through Apache NiFi before reaching the
-    analytics core.
-  - Trade-off: Introduces operational overhead (JVM memory footprint, NiFi
-    cluster management) and network hops.
-  - Justification: Decouples ingestion spikes from application state. NiFi
-    handles high-throughput backpressure, buffering, and data transformation,
-    mirroring enterprise streaming architectures.
-
-2. Physical First-Principles Heuristics vs. Black-Box ML Models
+1. Physical First-Principles Heuristics vs. Black-Box ML Models
 
   - Choice: Calculating explicit break times from Minecraft's mining equations
     rather than training a statistical classifier.
@@ -354,7 +341,7 @@ being built.
     When an administrator questions a flag, the system references verifiable
     physics calculations rather than an opaque confidence score.
 
-3. Raw Canvas Rendering vs. Mapping Libraries (Leaflet, Deck.gl)
+2. Raw Canvas Rendering vs. Mapping Libraries (Leaflet, Deck.gl)
 
   - Choice: Hand-rolling coordinate space transformations on an HTML5 <canvas>.
   - Trade-off: Requires custom implementations of hit-testing, zoom bounds,
@@ -363,7 +350,7 @@ being built.
     spherical GIS coordinates (Latitude/Longitude). Standard mapping libraries
     incur coordinate-projection overhead and inflate bundle sizes.
 
-4. Centralized Control Plane vs. Per-Server Management Panels
+3. Centralized Control Plane vs. Per-Server Management Panels
 
   - Choice: Managing multiple server instances and RCON sessions from a single
     unified control plane.
@@ -377,8 +364,8 @@ being built.
 
 1.  Ingestion Layer Authentication: Current Gap: Ingestion endpoints rely on
     network isolation (private Docker bridge/VPN). Roadmap: Implement HMAC
-    payload signatures generated by the plugin agent and verified via NiFi
-    before processing.
+    payload signatures generated by the plugin agent and verified by the
+    core before processing.
 2.  Population-Wide Static Occlusion Threshold: Current Gap: The static
     threshold (\tau = 0.75) can yield false positives for legitimate players
     strip-mining through consecutive ore veins. Roadmap: Transition to
@@ -396,9 +383,6 @@ being built.
 
 Agent Subsystem
   PaperMC API (1.20+) · Kotlin 1.9+ · kotlinx.serialization · Disruptor Ring-Buffer
-
-Streaming & Ingestion
-  Apache NiFi 2.x · Calcite SQL · HTTP/2 Multiplexing
 
 Core & Analytical Engine
   Spring Boot 3.x · Kotlin · Spring WebSocket (STOMP) · PostGIS · HikariCP · RCON Java Engine

@@ -1,4 +1,4 @@
-> **Historical document.** The Apache NiFi conduit described here has been removed; agents send signed telemetry directly to the core. See the README and `docs/CONTRACTS.md` for the current design.
+> **Historical document.** See the README and `docs/CONTRACTS.md` for the current design.
 
 # Caenis Overseer
 
@@ -25,10 +25,6 @@ Caenis Overseer's core thesis is **asynchronous segregation**: the game server s
 ```
 PaperMC Server (Kotlin plugin)
         │  raw block-break events, non-blocking, ring-buffered
-        │  HTTP POST → :8085/telemetry
-        ▼
-Apache NiFi (conduit / routing layer)
-        │  SQL-based stream partitioning, backpressure buffering
         │  HTTP POST → :8080/api/v1/telemetry/mining/batch
         ▼
 Spring Boot / Kotlin (analytical core)
@@ -37,12 +33,11 @@ Spring Boot / Kotlin (analytical core)
         └──→ Next.js dashboard     (live tactical view)
 ```
 
-Four layers, each with exactly one job:
+Three layers, each with exactly one job:
 
 | Layer | Responsibility | What it deliberately does *not* do |
 |---|---|---|
 | Paper plugin | Capture block-break events, occlusion-sample the 6 adjacent faces, buffer, dispatch | No analysis, no scoring, no blocking calls |
-| NiFi | Route, batch, buffer, shape traffic | No detection logic |
 | Spring Boot core | Run the detection heuristics, persist, broadcast | No game-state access — it never talks to the server directly |
 | Next.js dashboard | Poll/subscribe and render | No detection logic — it's a pure observer |
 
@@ -82,9 +77,6 @@ and flags when `R(occluded) ≥ τ` (currently `τ ≈ 0.75`).
 
 Presented as decisions, not defaults — each one was chosen over a real alternative for a stated reason, and each has a cost that's worth naming.
 
-**Apache NiFi as the conduit layer.**
-NiFi is heavier than this workload strictly requires — a lightweight queue or even in-process batching in the Spring service would satisfy the same backpressure/buffering need with far less operational surface (no JVM cluster, no admin UI, no ZooKeeper coordination in older versions). It was chosen deliberately here as a place to build real NiFi flow-routing skill (`RouteOnAttribute`, `QueryRecord` with Calcite SQL, `InvokeHTTP`) that transfers directly to production data-engineering work, at the cost of two extra HTTP hops between the plugin and the analytics core and a genuine question of what happens to telemetry if the NiFi buffer fills under load (currently unhandled — see §7).
-
 **Physically-derived heuristics over black-box thresholds.**
 Both detectors are built from first principles (game mechanics, geometric adjacency) rather than statistically fitted against labeled data. This makes the system's decisions interpretable — an admin can see *why* an event was flagged, not just a confidence score — at the cost of the static-threshold false-positive risk described in §4.2, which a purely statistical model with per-player baselining could reduce.
 
@@ -117,11 +109,10 @@ The initial loading-sequence implementation generated its randomized cell-animat
 
 Stated explicitly, because a portfolio piece that only lists strengths reads as less credible than one that shows awareness of its own gaps:
 
-1. **No authentication between the plugin, NiFi, and the backend.** Any process that can reach the ingestion ports can currently inject fabricated telemetry. The planned fix is a shared-secret header validated via a NiFi `RouteOnAttribute` processor at the edge, plus a separate key (or HMAC-signed payload) between NiFi and the Spring Boot core, so a compromised edge key doesn't also compromise the analytics layer.
-2. **No defined backpressure behavior.** If the NiFi buffer fills under sustained load, telemetry currently has no defined fallback (drop oldest, block the plugin, spool to disk) — this needs an explicit policy decision, not just capacity.
+1. **No authentication between the plugin and the backend.** Any process that can reach the ingestion port can currently inject fabricated telemetry. The planned fix is an HMAC-signed payload with a per-node secret.
+2. **No defined backpressure behavior.** If the backend slows down under sustained load, telemetry currently has no defined fallback (drop oldest, block the plugin, spool to disk) — this needs an explicit policy decision, not just capacity.
 3. **Static occlusion threshold (`τ ≈ 0.75`) is population-wide, not per-player.** It cannot currently distinguish a legitimate strip-miner from an x-ray user within a short observation window. The planned mitigation is per-player behavioral baselining (see §5) rather than a single tuned constant.
-4. **NiFi is heavier than the workload requires** at this scale — a conscious trade-off for skill-building (see §5), worth naming rather than presenting as the objectively optimal choice.
-5. **No dashboard authentication.** The tactical dashboard currently has no access control of its own; it assumes network-level trust (e.g., a private VPN or LAN).
+4. **No dashboard authentication.** The tactical dashboard currently has no access control of its own; it assumes network-level trust (e.g., a private VPN or LAN).
 
 ---
 
@@ -131,7 +122,6 @@ Stated explicitly, because a portfolio piece that only lists strengths reads as 
 |---|---|---|
 | Game-server agent | Kotlin, PaperMC API | Native performance, first-class Kotlin support in the Paper ecosystem |
 | Shared contracts | Kotlinx Serialization | Type-safe DTOs shared between plugin and backend without duplicating schemas |
-| Conduit / routing | Apache NiFi 2.1.0 | Visual, SQL-filterable stream routing (see §5 for the honest trade-off) |
 | Analytical core | Spring Boot, Kotlin | Mature ecosystem, WebSocket/STOMP support for real-time push |
 | Persistence | PostgreSQL + PostGIS | Native spatial indexing and querying for coordinate-based telemetry |
 | Dashboard | Next.js (App Router), TypeScript, Tailwind CSS v4 | Modern React patterns, fast iteration, no external font/asset fetch dependency |

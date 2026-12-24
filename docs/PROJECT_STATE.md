@@ -50,7 +50,7 @@ A feature-complete **MVP** of a self-hosted fleet console + out-of-tick anti-che
    - 14 files in `public/` (Next/v0 boilerplate icons and placeholders) — none referenced in source.
 5. **Naming drift.** Plugin package `com.sideplanetary`, DTO package `com.enderstorage.sentinel`, core `com.enderstorage.overseer`, plugin config class `SentinelConfig` — three historical names (Sentinel / Overseer / Caenis) still coexist.
 6. **OTLP target missing.** `application.yml` defaults the metrics URL to `http://otel:4318`, but compose has no `otel` service. Harmless while `OTEL_METRICS_ENABLED=false` (the default).
-7. ~~**Docs disagree on NiFi.**~~ _Moot — NiFi removed, see Fix log._ `docs/architecture-brief.md` has NiFi using `QueryRecord`; `docker/nifi/README.md` forbids it because re-serialising breaks HMAC signatures. The NiFi README is the current rule; the brief is historical. Likewise the brief's "ML-based baselining (planned)" was delivered as the deterministic Beta-Binomial per-player baselines.
+7. **Baselining was delivered differently from the brief.** The brief's "ML-based baselining (planned)" shipped as deterministic Beta-Binomial per-player baselines.
 
 ## Knowledge graph (graphify)
 
