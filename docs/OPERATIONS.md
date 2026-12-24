@@ -92,24 +92,28 @@ reliability if the tool, effects or player state change.
 It never interprets the interval between two different blocks as mining time.
 Unknown blocks are not given an invented hardness.
 
-Occlusion considers the six faces without loading neighboring chunks. Incomplete
-topology does not feed that detector. The window holds up to 25 valuable ores
-from the last fifteen minutes, with a minimum of ten samples and an initial threshold of 75%.
+Digs too short to judge alone are judged in runs of 20 and never count as critical.
+
+X-ray detection compares hidden veins found with blocks dug over the last fifteen
+minutes, with a minimum of five finds and a limit of one per 100 blocks. Openings
+the player dug do not make an ore exposed. Neighboring chunks are never loaded, and
+incomplete topology does not count as a find. Agents older than this version do not
+report digging effort: update the plugin on every server, or X-ray detection stays off there.
 
 The native speed reference exposed by Paper conservatively bounds the physical
 threshold when game attributes are involved. The plugin captures that reference;
 the comparison and the decision remain in the core.
 
-Baselines are Beta-Binomial statistical models per instance/player/world.
+Baselines record hidden veins per block dug for each instance/player/world.
 They are trained from the console over a period explicitly reviewed as
-legitimate, with at least one hundred samples. They persist across restarts.
+legitimate, with at least 1,000 blocks dug. They persist across restarts.
 No pre-trained supervised classifier is included and no measured accuracy is
 claimed: no labeled data was supplied.
 
 Automatic containment is disabled initially. When enabled, it requires three
 critical fast-mining alerts within one minute; it limits each player to one action
-every five minutes and each instance to five players per minute. Occlusion
-never triggers containment on its own. Events older than fifteen seconds do not
+every five minutes and each instance to five players per minute. X-ray
+evidence never triggers containment on its own. Events older than fifteen seconds do not
 trigger containment either when recovering from an interruption. Freeze lasts at
 most five minutes and is cleared when the plugin restarts.
 

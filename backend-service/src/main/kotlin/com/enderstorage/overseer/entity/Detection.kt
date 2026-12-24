@@ -17,8 +17,10 @@ class BaselineModel(
     var playerId: UUID = UUID(0, 0),
     @Id
     var world: String = "",
+    /** Blocks dug in the reviewed interval. */
     @Column(nullable = false)
     var samples: Long = 0,
+    /** Hidden veins found in it. */
     @Column(nullable = false)
     var occluded: Long = 0,
     @Column(nullable = false)

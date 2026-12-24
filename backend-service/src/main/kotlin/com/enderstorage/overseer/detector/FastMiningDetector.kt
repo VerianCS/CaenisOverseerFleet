@@ -4,10 +4,17 @@ import com.enderstorage.sentinel.dto.BlockBreakTelemetry
 import com.enderstorage.overseer.entity.*
 import com.enderstorage.overseer.fleet.FleetService
 import org.springframework.stereotype.Component
+import java.util.UUID
 import kotlin.math.ceil
 
 @Component
 class FastMiningDetector(private val fleet: FleetService) {
+    private class Dig(val at: Long, val observed: Int, val theoretical: Double)
+    // shortcut: in memory for the 4096 most recent players, so a restart forgets partial runs; persist it if the core is ever replicated.
+    private val runs = object : LinkedHashMap<Pair<String,UUID>,ArrayDeque<Dig>>(16, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String,UUID>,ArrayDeque<Dig>>) = size > 4096
+    }
+
     fun evaluate(t: BlockBreakTelemetry): AnomalyAlert? {
         val delta = t.breakDeltaMs ?: return null
         if (!t.timingReliable || t.gameMode != "SURVIVAL" || delta < 0) return null
@@ -25,14 +32,32 @@ class FastMiningDetector(private val fleet: FleetService) {
         if (native != null && native >= 1) return null
         val theoretical = minOf(ceil(1 / damage) * 50, native?.let { ceil(1 / it) * 50 } ?: Double.MAX_VALUE)
         val tolerance = fleet.get(t.instanceId).configuration.jitterMs
-        if (delta >= theoretical - tolerance || theoretical <= tolerance + 50) return null
+        if (theoretical <= tolerance + 50) return evaluateRun(t, Dig(t.timestampMs, delta, theoretical))
+        if (delta >= theoretical - tolerance) return null
         val ratio = delta / theoretical
-        return AnomalyAlert(
-            playerId=t.playerId,playerName=t.playerName,instanceId=t.instanceId,
-            alertType=AlertType.FAST_MINING_TEMPORAL_BREACH,
-            severity=when { ratio < .35 -> Severity.CRITICAL; ratio < .6 -> Severity.HIGH; else -> Severity.MEDIUM },
-            diagnosticData="Observed ${delta}ms; theoretical ${theoretical.toLong()}ms; tolerance ${tolerance}ms. Timing begins at block damage.",
-            world=t.world,x=t.x,y=t.y,z=t.z
-        )
+        return alert(t, when { ratio < .35 -> Severity.CRITICAL; ratio < .6 -> Severity.HIGH; else -> Severity.MEDIUM },
+            "Observed ${delta}ms; theoretical ${theoretical.toLong()}ms; tolerance ${tolerance}ms. Timing begins at block damage.")
     }
+
+    /** One quick dig is within network jitter; over twenty, early and late packets cancel out and a speed-up does not. */
+    private fun evaluateRun(t: BlockBreakTelemetry, dig: Dig): AnomalyAlert? = synchronized(runs) {
+        val run = runs.getOrPut(t.instanceId to t.playerId) { ArrayDeque() }
+        run.removeAll { it.at < dig.at - 900_000 }
+        run.addLast(dig)
+        if (run.size < 20) return null
+        val observed = run.sumOf { it.observed }
+        val theoretical = run.sumOf { it.theoretical }
+        val ratio = observed / theoretical
+        if (ratio >= .8) { run.removeFirst(); return null }
+        run.clear()
+        // Never CRITICAL: a statistical run must not trigger automated containment.
+        alert(t, if (ratio < .6) Severity.HIGH else Severity.MEDIUM,
+            "20 quick digs took ${observed}ms; theoretical ${theoretical.toLong()}ms. Each is too short to judge alone.")
+    }
+
+    private fun alert(t: BlockBreakTelemetry, severity: Severity, diagnostic: String) = AnomalyAlert(
+        playerId=t.playerId,playerName=t.playerName,instanceId=t.instanceId,
+        alertType=AlertType.FAST_MINING_TEMPORAL_BREACH,severity=severity,diagnosticData=diagnostic,
+        world=t.world,x=t.x,y=t.y,z=t.z
+    )
 }

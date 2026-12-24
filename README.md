@@ -137,8 +137,8 @@ flowchart TB
 
 ### Anti-cheat telemetry
 - **Fast-mining detection**: compares the measured dig time against the theoretical minimum from game physics.
-- **X-ray detection**: flags a high share of fully occluded valuable-ore breaks within a sliding window.
-- **Per-player baselines**: trained on an operator-reviewed period of legitimate play, which raises the occlusion threshold for players who naturally mine that way.
+- **X-ray detection**: flags players who reach hidden valuable ore with far less digging than chance allows.
+- **Per-player baselines**: trained on an operator-reviewed period of legitimate play, which raises the expected find rate for players who legitimately do better than average.
 - **Opt-in automated containment**: tightly rate-limited `kick` or `freeze`.
 
 ## Detection model
@@ -165,19 +165,23 @@ theoreticalMs = ceil(1 / damagePerTick) × 50
 
 The result is capped by Paper's native `getBreakSpeed` reference when the plugin sends it. A break is flagged when `observed < theoretical − jitter`, where jitter defaults to 100 ms and is configurable per instance. Severity depends on `observed / theoretical`: below 0.35 is **CRITICAL**, below 0.6 is **HIGH**, otherwise **MEDIUM**. Blocks with unknown hardness are skipped instead of being given a guessed threshold.
 
-### X-ray: topological occlusion analysis
+Digs too short to judge alone (at most `jitter + 50` ms, such as Efficiency V on diamond ore) are judged 20 at a time: below 80% of the total theoretical time is **MEDIUM**, below 60% is **HIGH**. These runs are never CRITICAL.
 
-For each tracked break, the agent checks the six orthogonal neighbours for non-occluding or liquid blocks. It **never loads a chunk to do this**. If the topology is incomplete, the event is excluded from this detector.
+> Minecraft itself rejects a break before 70% of the dig is done, so a single long dig rarely falls below that ratio and CRITICAL alerts are uncommon on an unmodified server.
 
-For valuable ores (diamond, gold, emerald, ancient debris), the core looks at the player's last ≤ 25 breaks in the same instance and world over 15 minutes:
+### X-ray: hidden finds per block dug
+
+A block can only be broken from an open side, so an ore's faces at the moment it breaks say little: the player's own tunnel always opens one. The agent therefore remembers each player's last 512 digs and ignores openings they made themselves. An ore with no other opening is **hidden**, and a vein counts once. The agent **never loads a chunk to do this**; if a neighbour is not loaded, the ore is not counted.
+
+Strip-miners also hit hidden ore, but they dig far more to find it. For diamond, gold, emerald and ancient debris, the core compares hidden veins with all blocks dug by that player in the same instance and world over 15 minutes:
 
 ```
-R_occluded = occluded breaks / total breaks        (requires ≥ 10 samples)
+chance = P(at least `finds` hidden veins in `digs` blocks | 1 vein per 100 blocks)     (Poisson, requires ≥ 5 finds)
 ```
 
-The default threshold is **τ = 0.75**. If the player has a trained baseline (≥ 100 reviewed samples), τ is raised to `max(0.75, min(0.98, μ + 3σ + 0.1))` from a smoothed Beta-Binomial estimate of that player's historical occlusion rate. Alerts have a two-minute cooldown per player.
+Below 10⁻⁴ is **MEDIUM**, below 10⁻⁶ is **HIGH**. The limit comes from simulated digging on 4,624 generated Paper 26.3 chunks: honest strip-mining needed 200–267 blocks per hidden vein (the luckiest of 120 runs needed 100), digging straight to ore about 23. If the player has a trained baseline (≥ 1,000 reviewed blocks), their own rate is used when it is higher. Alerts have a two-minute cooldown per player.
 
-> Occlusion is **supporting evidence only**. It never triggers automated containment on its own.
+> This is **supporting evidence only**. It never triggers automated containment on its own.
 
 ### Automated containment
 
@@ -426,7 +430,7 @@ Caenis is under active development and has **not been validated in production**:
 - Automated tests cover the detectors, request signing, and an end-to-end run against a real PostGIS database (Testcontainers). There is no performance test against a live Paper server yet.
 - The design assumes **one active core** and up to **256 instances**.
 - Mining telemetry is the only gameplay signal ingested today. The movement DTO exists but is not wired in yet.
-- The occlusion detector can over-report players who legitimately follow ore veins. Per-player baselines are the mitigation.
+- The x-ray limit comes from simulated digging in one Overworld seed. It has not been checked against real cheaters, the Nether or badlands gold, and a cheater who digs enough extra blocks stays under it.
 
 ## Further documentation
 

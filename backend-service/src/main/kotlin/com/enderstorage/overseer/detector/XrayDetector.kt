@@ -5,39 +5,51 @@ import com.enderstorage.overseer.entity.*
 import com.enderstorage.overseer.repository.AnomalyAlertRepository
 import com.enderstorage.overseer.repository.BaselineModelRepository
 import com.enderstorage.overseer.repository.MiningEventRepository
-import org.springframework.data.domain.PageRequest
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Component
 import java.time.Instant
+import kotlin.math.exp
 import kotlin.math.sqrt
 
+/**
+ * Flags players who reach hidden ore with far less digging than chance allows.
+ * Simulated on 4,624 generated Paper 26.3 chunks: honest strip-mining needs 200-267 blocks per hidden vein (luckiest of
+ * 120 runs: 100), digging straight to ore about 23.
+ */
 @Component
 class XrayDetector(
     private val events: MiningEventRepository, private val baselines: BaselineModelRepository, private val alerts: AnomalyAlertRepository
 ) {
     fun evaluate(t: BlockBreakTelemetry): AnomalyAlert? {
-        if (!t.topologyKnown || t.gameMode != "SURVIVAL" || !valuable(t.blockType)) return null
+        if (!t.hiddenFind || !t.topologyKnown || t.gameMode != "SURVIVAL" || !valuable(t.blockType)) return null
         val at = Instant.ofEpochMilli(t.timestampMs)
-        val window = events.recentValuableExposure(t.playerId,t.instanceId,t.world,at.minusSeconds(900),at,PageRequest.of(0,25))
-        if (window.size < 10) return null
-        val hidden = window.count { !it }
-        val ratio = hidden.toDouble() / window.size
-        val baseline = baselines.findByIdOrNull(BaselineModelId(t.instanceId,t.playerId,t.world))
-        val samples = baseline?.samples ?: 0
-        val historical = baseline?.occluded?.toDouble() ?: 0.0
-        val mean = (historical + 1) / (samples + 2)
-        val deviation = sqrt(mean * (1 - mean) / (samples + 3))
-        val threshold = if(samples >= 100) maxOf(.75, (mean + 3 * deviation + .1).coerceAtMost(.98)) else .75
-        if (ratio < threshold) return null
-        val recent = alerts.countByInstanceIdAndPlayerIdAndAlertTypeAndCreatedAtAfter(t.instanceId,t.playerId,
-            AlertType.TOPOLOGICAL_OCCLUSION_XRAY,Instant.now().minusSeconds(120))
-        if (recent > 0) return null
+        val from = at.minusSeconds(900)
+        val finds = events.countHiddenFinds(t.playerId,t.instanceId,t.world,from,at)
+        if (finds < 5) return null
+        val digs = events.sumDigs(t.playerId,t.instanceId,t.world,from,at)
+        // A trained player's own rate, with a two-sigma margin, applies only when it is above the default.
+        val own = baselines.findByIdOrNull(BaselineModelId(t.instanceId,t.playerId,t.world))?.takeIf { it.samples >= 1000 }
+            ?.let { (it.occluded + 2 * sqrt(it.occluded.toDouble()) + 1) / it.samples } ?: 0.0
+        val rate = maxOf(HONEST_RATE, own)
+        val chance = chanceOfAtLeast(finds, digs * rate)
+        if (chance >= 1e-4) return null
+        if (alerts.countByInstanceIdAndPlayerIdAndAlertTypeAndCreatedAtAfter(t.instanceId,t.playerId,
+            AlertType.TOPOLOGICAL_OCCLUSION_XRAY,Instant.now().minusSeconds(120)) > 0) return null
         return AnomalyAlert(playerId=t.playerId,playerName=t.playerName,instanceId=t.instanceId,
             alertType=AlertType.TOPOLOGICAL_OCCLUSION_XRAY,
-            // Occlusion is supporting evidence, never sufficient for automatic containment.
-            severity=if (ratio >= .95 && window.size >= 20) Severity.HIGH else Severity.MEDIUM,
-            diagnosticData="Occluded $hidden/${window.size}; threshold ${(threshold*100).toInt()}%; historical samples $samples. Review vein geometry before acting.",
+            // Supporting evidence, never sufficient for automatic containment.
+            severity=if (chance < 1e-6) Severity.HIGH else Severity.MEDIUM,
+            diagnosticData="$finds hidden veins in $digs blocks dug (1 per ${digs / finds}); limit 1 per ${(1 / rate).toInt()}. Review the route before acting.",
             world=t.world,x=t.x,y=t.y,z=t.z)
     }
     private fun valuable(type: String) = type.endsWith("DIAMOND_ORE") || type.endsWith("GOLD_ORE") || type.endsWith("EMERALD_ORE") || type == "ANCIENT_DEBRIS"
+
+    /** Poisson P(X >= count). */
+    private fun chanceOfAtLeast(count: Long, mean: Double): Double {
+        var term = exp(-mean)
+        var below = 0.0
+        for (i in 1..count) { below += term; term *= mean / i }
+        return 1 - below
+    }
+    private companion object { const val HONEST_RATE = 1 / 100.0 }
 }

@@ -22,8 +22,8 @@ class FastMiningDetectorTest {
     private val detector = FastMiningDetector(fleet)
 
     private fun dig(delta: Int?, block: String = "DIAMOND_ORE", tool: String = "DIAMOND_PICKAXE", reliable: Boolean = true,
-                    native: Double? = null, gameMode: String = "SURVIVAL") = BlockBreakTelemetry(
-        playerId = UUID.randomUUID(), playerName = "Steve", timestampMs = 0, world = "world", x = 0, y = 0, z = 0,
+                    native: Double? = null, gameMode: String = "SURVIVAL", efficiency: Int = 0, player: UUID = UUID.randomUUID(), at: Long = 0) = BlockBreakTelemetry(
+        playerId = player, playerName = "Steve", timestampMs = at, toolEfficiencyLevel = efficiency, world = "world", x = 0, y = 0, z = 0,
         blockType = block, toolUsed = tool, isExposedToAirOrCave = true, breakDeltaMs = delta, instanceId = "srv",
         timingReliable = reliable, nativeBreakSpeed = native, gameMode = gameMode)
 
@@ -58,6 +58,26 @@ class FastMiningDetectorTest {
     fun `copper pickaxe is a real tier, not bare hands`() {
         // Bare-hand speed would expect ~4500 ms and flag this; copper (speed 5) expects ~900 ms.
         assertNull(detector.evaluate(dig(1000, tool = "COPPER_PICKAXE")))
+    }
+
+    // Efficiency V digs recorded from a legitimate player on Paper 26.3: S = stone (100 ms), D = diamond ore (150 ms).
+    private val recorded = """S45,S100,S98,S99,S99,S99,D149,S99,S98,S100,S100,S100,S100,S100,S100,S99,S100,S100,S101,S100,S100,S100,S100,S100,S100,
+        S100,S100,S100,S98,S101,S100,S100,S99,S100,S100,S100,S100,D150,S101,S100,S99,S101,S100,S100,S101,S98,S99,D150,S100,S98,S100,S100,S100,S100,S100,
+        S99,S98,S101,S99,S100,S99,S100,S99,S99,S100,S100,S98,S99,S99,S101,S99,S101,S100,S100,S100,D150,S100,S100,S100,S100,S98,S101,S100,D150,S98,S98,
+        S103,S99,S99,S100,S101,S100,S96,D146,S100,S100,S100,S50,S100,S99,S100,S100,S99,S100,S99,D150,S49""".split(',').map { it.trim() }
+
+    private fun replay(factor: Double, spacing: Long = 1000): List<Severity> {
+        val player = UUID.randomUUID()
+        return recorded.mapIndexedNotNull { i, d -> detector.evaluate(dig((d.drop(1).toInt() * factor).toInt(),
+            block = if (d[0] == 'S') "STONE" else "DIAMOND_ORE", efficiency = 5, player = player, at = i * spacing))?.severity }
+    }
+
+    @Test
+    fun `runs of quick digs separate a recorded legitimate player from a sped-up one`() {
+        assertEquals(emptyList(), replay(1.0))
+        assertEquals(5, replay(.7).count { it == Severity.MEDIUM })     // 107 digs, one verdict per 20
+        assertEquals(5, replay(.5).count { it == Severity.HIGH })
+        assertEquals(emptyList(), replay(.5, spacing = 60_000))          // too spread out: never 20 within 15 minutes
     }
 
     @Test

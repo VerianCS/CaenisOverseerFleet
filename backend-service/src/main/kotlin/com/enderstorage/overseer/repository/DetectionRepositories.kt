@@ -14,10 +14,10 @@ interface BaselineModelRepository : JpaRepository<BaselineModel, BaselineModelId
 
     @Modifying
     @Query(value = """INSERT INTO baseline_models(instance_id, player_id, world, samples, occluded, trained_at)
-        SELECT instance_id, player_id, world, count(*), count(*) FILTER (WHERE NOT is_exposed), now()
-        FROM mining_events WHERE instance_id = :instanceId AND created_at BETWEEN :from AND :until AND topology_known
-        AND (block_type LIKE '%DIAMOND_ORE' OR block_type LIKE '%GOLD_ORE' OR block_type LIKE '%EMERALD_ORE' OR block_type = 'ANCIENT_DEBRIS')
-        GROUP BY instance_id, player_id, world HAVING count(*) >= 100
+        SELECT instance_id, player_id, world, sum(digs), count(*) FILTER (WHERE hidden_find
+            AND (block_type LIKE '%DIAMOND_ORE' OR block_type LIKE '%GOLD_ORE' OR block_type LIKE '%EMERALD_ORE' OR block_type = 'ANCIENT_DEBRIS')), now()
+        FROM mining_events WHERE instance_id = :instanceId AND created_at BETWEEN :from AND :until
+        GROUP BY instance_id, player_id, world HAVING sum(digs) >= 1000
         ON CONFLICT(instance_id, player_id, world) DO UPDATE SET samples = excluded.samples, occluded = excluded.occluded, trained_at = excluded.trained_at""",
         nativeQuery = true)
     fun train(instanceId: String, from: Instant, until: Instant): Int

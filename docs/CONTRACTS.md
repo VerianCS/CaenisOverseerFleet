@@ -25,8 +25,8 @@ Control messages accept sixty seconds of clock skew. Mining signatures may be
 queued up to 24 hours; timestamps more than one minute in the future are rejected.
 
 Mining records contain `instanceId`, `eventId`, UUID/name, world, X/Y/Z, time,
-block/tool, enchantments/effects, exposure bitmask, timing reliability and
-environment flags. See the canonical Kotlin DTOs in `common-dto/src/main`.
+block/tool, enchantments/effects, exposure bitmask, blocks dug since the previous
+event, hidden-vein flag, timing reliability and environment flags. See the canonical Kotlin DTOs in `common-dto/src/main`.
 Unknown topology and unreliable timings explicitly disable their corresponding
 detection path. Idempotency is both per request and per event. No legacy unsigned
 `/api/v1/telemetry/mining` endpoint remains.

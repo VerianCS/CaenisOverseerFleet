@@ -21,7 +21,7 @@ class MiningTelemetryService(
         for (event in batch.sortedBy { it.timestampMs }) {
             val inserted = events.insertIfAbsent(event.eventId,event.instanceId,event.playerId,event.playerName,event.world,event.x,event.y,event.z,
                 event.blockType,event.toolUsed,event.toolEfficiencyLevel,event.hasHaste,event.hasMiningFatigue,event.isExposedToAirOrCave,
-                event.breakDeltaMs,Instant.ofEpochMilli(event.timestampMs),event.topologyKnown,json.writeValueAsString(event))
+                event.breakDeltaMs,Instant.ofEpochMilli(event.timestampMs),event.topologyKnown,json.writeValueAsString(event),event.digs,event.hiddenFind)
             if (inserted == 0) continue
             accepted++
             detection.inspect(listOf(event)).forEach { publisher.publishEvent(DetectedAlert(it,event.timestampMs)) }

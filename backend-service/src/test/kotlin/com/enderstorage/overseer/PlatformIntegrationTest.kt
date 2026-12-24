@@ -79,7 +79,7 @@ class PlatformIntegrationTest : PostgisIntegrationTest() {
     private fun dig(instance: String, x: Int, exposed: Boolean, delta: Int? = null, at: Long = System.currentTimeMillis()) = BlockBreakTelemetry(
         playerId = player, playerName = "Steve_01", timestampMs = at, world = "world", x = x, y = -50, z = 200,
         blockType = "DIAMOND_ORE", toolUsed = "DIAMOND_PICKAXE", isExposedToAirOrCave = exposed, breakDeltaMs = delta,
-        instanceId = instance, timingReliable = delta != null)
+        instanceId = instance, timingReliable = delta != null, digs = 10, hiddenFind = !exposed)
 
     private fun heartbeat() = Heartbeat(listOf(20.0, 19.9, 19.8), 12.5, 1000, 2000, 4000, 10, 5,
         listOf(PlayerSnapshot(player.toString(), "Steve_01", 30, "world")), listOf("world"), 0, 0, 0, "test", System.currentTimeMillis())

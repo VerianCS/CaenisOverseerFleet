@@ -10,11 +10,12 @@ class BoundedTelemetryQueue(private val capacity: Int) {
     private val head = AtomicLong()
     private val tail = AtomicLong()
     val dropped = AtomicLong()
-    fun offer(event: BlockBreakTelemetry) {
+    fun offer(event: BlockBreakTelemetry): Boolean {
         val write = tail.get()
-        if(write-head.get() >= capacity) { dropped.incrementAndGet(); return }
+        if(write-head.get() >= capacity) { dropped.incrementAndGet(); return false }
         values.set((write % capacity).toInt(),event)
         tail.lazySet(write+1)
+        return true
     }
     fun drainTo(target: MutableList<BlockBreakTelemetry>, maximum: Int): Int {
         var read=head.get()

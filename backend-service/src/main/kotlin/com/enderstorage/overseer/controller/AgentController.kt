@@ -103,6 +103,7 @@ class AgentController(
             require(it.x in -30000000..30000000 && it.z in -30000000..30000000 && it.y in -4096..4096)
             require(it.timestampMs in (System.currentTimeMillis()-86400000)..(System.currentTimeMillis()+60000))
             require(it.toolEfficiencyLevel in 0..255 && it.hasteLevel in 0..256 && it.fatigueLevel in 0..256)
+            require(it.digs in 0..1000000)
             require(breakDeltaMs == null || breakDeltaMs in 0..3600000)
             require(nativeBreakSpeed == null || (nativeBreakSpeed.isFinite() && nativeBreakSpeed >= 0))
         }

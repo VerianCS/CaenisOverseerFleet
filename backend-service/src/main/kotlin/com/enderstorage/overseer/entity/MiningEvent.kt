@@ -47,5 +47,9 @@ class MiningEvent(
     @Column(nullable = false)
     var topologyKnown: Boolean = true,
     @JdbcTypeCode(SqlTypes.JSON)
-    var rawEvent: String? = null
+    var rawEvent: String? = null,
+    @Column(nullable = false)
+    var digs: Int = 0,
+    @Column(nullable = false)
+    var hiddenFind: Boolean = false
 )

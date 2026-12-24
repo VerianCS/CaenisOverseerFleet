@@ -1,7 +1,6 @@
 package com.enderstorage.overseer.repository
 
 import com.enderstorage.overseer.entity.MiningEvent
-import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
@@ -13,21 +12,25 @@ interface MiningEventRepository : JpaRepository<MiningEvent, Long> {
     // ON CONFLICT keeps ingest idempotent per eventId across retried batches.
     @Modifying
     @Query(value = """INSERT INTO mining_events(event_id, instance_id, player_id, player_name, world, x, y, z, block_type,
-        tool_used, tool_efficiency_level, has_haste, has_mining_fatigue, is_exposed, break_delta_ms, created_at, topology_known, raw_event)
+        tool_used, tool_efficiency_level, has_haste, has_mining_fatigue, is_exposed, break_delta_ms, created_at, topology_known, raw_event, digs, hidden_find)
         VALUES (:eventId, :instanceId, :playerId, :playerName, :world, :x, :y, :z, :blockType, :toolUsed, :toolEfficiencyLevel,
-        :hasHaste, :hasMiningFatigue, :isExposed, :breakDeltaMs, :createdAt, :topologyKnown, CAST(:rawEvent AS jsonb))
+        :hasHaste, :hasMiningFatigue, :isExposed, :breakDeltaMs, :createdAt, :topologyKnown, CAST(:rawEvent AS jsonb), :digs, :hiddenFind)
         ON CONFLICT(event_id) DO NOTHING""", nativeQuery = true)
     fun insertIfAbsent(
         eventId: String, instanceId: String, playerId: UUID, playerName: String, world: String, x: Int, y: Int, z: Int,
         blockType: String, toolUsed: String?, toolEfficiencyLevel: Int, hasHaste: Boolean, hasMiningFatigue: Boolean,
-        isExposed: Boolean, breakDeltaMs: Int?, createdAt: Instant, topologyKnown: Boolean, rawEvent: String
+        isExposed: Boolean, breakDeltaMs: Int?, createdAt: Instant, topologyKnown: Boolean, rawEvent: String,
+        digs: Int, hiddenFind: Boolean
     ): Int
 
-    @Query("""select e.isExposed from MiningEvent e where e.playerId = :playerId and e.instanceId = :instanceId and e.world = :world
-        and e.topologyKnown = true and e.createdAt between :from and :until
-        and (e.blockType like '%DIAMOND_ORE' or e.blockType like '%GOLD_ORE' or e.blockType like '%EMERALD_ORE' or e.blockType = 'ANCIENT_DEBRIS')
-        order by e.createdAt desc, e.id desc""")
-    fun recentValuableExposure(playerId: UUID, instanceId: String, world: String, from: Instant, until: Instant, page: Pageable): List<Boolean>
+    @Query("""select coalesce(sum(e.digs), 0) from MiningEvent e where e.playerId = :playerId and e.instanceId = :instanceId and e.world = :world
+        and e.createdAt between :from and :until""")
+    fun sumDigs(playerId: UUID, instanceId: String, world: String, from: Instant, until: Instant): Long
+
+    @Query("""select count(e) from MiningEvent e where e.playerId = :playerId and e.instanceId = :instanceId and e.world = :world
+        and e.hiddenFind = true and e.createdAt between :from and :until
+        and (e.blockType like '%DIAMOND_ORE' or e.blockType like '%GOLD_ORE' or e.blockType like '%EMERALD_ORE' or e.blockType = 'ANCIENT_DEBRIS')""")
+    fun countHiddenFinds(playerId: UUID, instanceId: String, world: String, from: Instant, until: Instant): Long
 
     @Query(value = """SELECT id, player_id AS "playerId", player_name AS "playerName", block_type AS "blockType",
         x, y, z, is_exposed AS "isExposed", created_at AS timestamp, 1 AS count FROM mining_events

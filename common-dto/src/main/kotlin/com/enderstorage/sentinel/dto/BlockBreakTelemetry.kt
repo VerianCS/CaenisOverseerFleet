@@ -19,6 +19,7 @@ data class BlockBreakTelemetry(
     val toolEfficiencyLevel: Int = 0,
     val hasHaste: Boolean = false,
     val hasMiningFatigue: Boolean = false,
+    // Open before the player dug here; their own tunnel does not count.
     val isExposedToAirOrCave: Boolean,
     // Measured from block damage start, never between unrelated breaks.
     val breakDeltaMs: Int? = null,
@@ -35,5 +36,9 @@ data class BlockBreakTelemetry(
     val topologyKnown: Boolean = true,
     val timingReliable: Boolean = false,
     // Native reference only; all comparisons and diagnostic decisions remain in the core.
-    val nativeBreakSpeed: Double? = null
+    val nativeBreakSpeed: Double? = null,
+    // Blocks this player broke since their previous event, including this one; 0 from agents that predate it.
+    val digs: Int = 0,
+    // First ore of a vein with no opening except the ones this player dug.
+    val hiddenFind: Boolean = false
 )
