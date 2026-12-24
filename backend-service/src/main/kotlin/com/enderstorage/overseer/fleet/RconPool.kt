@@ -45,8 +45,8 @@ class RconPool {
                 if (channel == null) connect(deadline)
                 val request = ++sequence
                 send(request, 2, command, deadline)
-                val fence = ++sequence
-                send(fence, 2, "", deadline)
+                // Minecraft drops the connection if two packets arrive in one read, so the fence waits for the first reply.
+                var fence: Int? = null
                 val collected = ByteArrayOutputStream()
                 while (true) {
                     val packet = receive(deadline)
@@ -55,6 +55,7 @@ class RconPool {
                     require(collected.size() + packet.third.size <= 262144) { "RCON output limit exceeded" }
                     collected.write(packet.third)
                     if (packet.third.isNotEmpty()) output(String(packet.third, Charsets.UTF_8))
+                    if (fence == null) fence = (++sequence).also { send(it, 2, "", deadline) }
                 }
                 return collected.toString(Charsets.UTF_8)
             } finally { lastUsed = System.nanoTime(); busy = false }
